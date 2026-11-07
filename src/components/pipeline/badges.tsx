@@ -12,6 +12,12 @@ const BAD = "border border-danger/45 bg-danger/10 text-danger";
 const WARN = "border border-accent/70 bg-accent/20 text-foreground";
 const NEUTRAL = "border border-border bg-border/60 text-foreground";
 
+/** Badge color classes (pair with `badge` and an icon + word). */
+export const BADGE_TONE = { ok: OK, bad: BAD, warn: WARN, neutral: NEUTRAL } as const;
+
+/** Request kinds, including week 8's 'chain_run' (a run started from this tool). */
+type Kind = GenerationRequest["kind"] | "chain_run";
+
 export function RequestStatusBadge({ status, stale = false }: { status: GenerationRequest["status"]; stale?: boolean }) {
   if (status === "succeeded") {
     return (
@@ -59,20 +65,22 @@ export function CallStatusBadge({ status }: { status: LlmResponse["status"] }) {
   );
 }
 
-export const KIND_LABEL: Record<GenerationRequest["kind"], string> = {
+export const KIND_LABEL: Record<Kind, string> = {
   upload: "Upload",
   more_jokes: "More jokes",
   describe: "Re-describe",
+  chain_run: "Chain run",
 };
 
 /** ✨ matches the "Re-describe with AI" option on Replace photo. */
-export const KIND_ICON: Record<GenerationRequest["kind"], string> = {
+export const KIND_ICON: Record<Kind, string> = {
   upload: "📤",
   more_jokes: "➕",
   describe: "✨",
+  chain_run: "⛓️",
 };
 
-export function KindBadge({ kind }: { kind: GenerationRequest["kind"] }) {
+export function KindBadge({ kind }: { kind: Kind }) {
   return (
     <span className={`badge whitespace-nowrap ${NEUTRAL}`}>
       <span aria-hidden>{KIND_ICON[kind] ?? "•"}</span> {KIND_LABEL[kind] ?? kind}
@@ -135,10 +143,10 @@ export function AttemptBadge({ attempt }: { attempt: number }) {
   );
 }
 
-/** "Step 1 · Describe the photo" */
+/** "Step 1 · Describe the photo". max-w-full lets a long name truncate inside a block parent too. */
 export function StepLabel({ order, name }: { order: number; name: string }) {
   return (
-    <span className="inline-flex min-w-0 items-center gap-2">
+    <span className="inline-flex min-w-0 max-w-full items-center gap-2">
       <span className="grid h-6 min-w-6 shrink-0 place-items-center rounded-full bg-primary px-1.5 text-[11px] font-bold text-primary-foreground">
         {order}
       </span>

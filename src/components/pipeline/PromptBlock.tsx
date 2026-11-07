@@ -1,20 +1,24 @@
 import { promptParts } from "./pipeline-utils";
 
-/** Colors and tooltips for {{placeholders}}: known names vs names Caption Arena doesn't supply. */
+/** Colors and tooltips for {{placeholders}}: known names vs names the chain runner doesn't supply. */
 export const PLACEHOLDER_TONE = {
   known: "bg-accent/30 text-foreground ring-1 ring-accent/70",
   unknown: "bg-danger/10 text-danger ring-1 ring-danger/50",
 } as const;
 export const PLACEHOLDER_TIP = {
-  known: "Filled in by Caption Arena at run time",
-  unknown: "Unknown placeholder: Caption Arena replaces it with empty text",
+  known: "Filled in at run time",
+  unknown: "Unknown here: replaced with empty text",
 } as const;
 
-/** Inline text with {{placeholders}} marked (unknown names flagged). Server-safe (no hooks). */
-export function PromptMarks({ text, inputType }: { text: string; inputType?: string }) {
+/**
+ * Inline text with {{placeholders}} marked (unknown names flagged). `position`
+ * is the step's 1-based place, so {{stepN}} of a later step is flagged too.
+ * Server-safe (no hooks).
+ */
+export function PromptMarks({ text, inputType, position }: { text: string; inputType?: string; position?: number }) {
   return (
     <>
-      {promptParts(text, inputType).map((part, i) =>
+      {promptParts(text, inputType, position).map((part, i) =>
         part.placeholder ? (
           <mark
             key={i}
@@ -32,12 +36,22 @@ export function PromptMarks({ text, inputType }: { text: string; inputType?: str
 }
 
 /** A prompt rendered as a readable monospace block with {{placeholders}} highlighted. */
-export function PromptText({ text, inputType, className = "" }: { text: string; inputType?: string; className?: string }) {
+export function PromptText({
+  text,
+  inputType,
+  position,
+  className = "",
+}: {
+  text: string;
+  inputType?: string;
+  position?: number;
+  className?: string;
+}) {
   return (
     <pre
       className={`max-h-[28rem] overflow-auto whitespace-pre-wrap break-words rounded-xl border border-border bg-background p-3 font-mono text-[13px] leading-relaxed text-foreground sm:p-4 ${className}`}
     >
-      <PromptMarks text={text} inputType={inputType} />
+      <PromptMarks text={text} inputType={inputType} position={position} />
     </pre>
   );
 }
@@ -48,12 +62,14 @@ export default function PromptBlock({
   hint,
   text,
   inputType,
+  position,
 }: {
   label: string;
   hint?: string;
   text: string;
-  /** The step's input type: image steps get no {{placeholder}} values. */
   inputType?: string;
+  /** The step's 1-based position (flags {{stepN}} of later steps). */
+  position?: number;
 }) {
   return (
     <div className="min-w-0">
@@ -61,7 +77,7 @@ export default function PromptBlock({
         {label}
         {hint && <span className="font-normal normal-case tracking-normal">{hint}</span>}
       </p>
-      <PromptText text={text} inputType={inputType} />
+      <PromptText text={text} inputType={inputType} position={position} />
     </div>
   );
 }

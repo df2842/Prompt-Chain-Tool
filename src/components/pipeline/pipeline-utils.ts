@@ -56,36 +56,91 @@ export function splitBatch<K>(items: { key: K; weight: number }[], size: number)
 /* ---- Prompts ------------------------------------------------------------- */
 
 /**
- * `{{count}}`, `{{ style }}` ... exactly what Caption Arena's fill() matches
- * (Hello-World/src/lib/pipeline-config.ts). `{{a.b}}` or `{{a-b}}` is not a
- * placeholder there: it reaches the model as typed.
+ * `{{count}}`, `{{ style }}` ... exactly what the chain runner's fill()
+ * matches (/\{\{\s*(\w+)\s*\}\}/g in Caption Arena). `{{a.b}}` or `{{a-b}}`
+ * is not a placeholder there: it reaches the model as typed.
  */
 const PLACEHOLDER = /(\{\{\s*\w+\s*\}\})/g;
 const PLACEHOLDER_NAME = /^\{\{\s*(\w+)\s*\}\}$/;
+/** {{step1}} ... {{step12}}: the output of that earlier step. */
+const STEP_PLACEHOLDER = /^step([1-9]\d?)$/;
 
 /**
- * The names Caption Arena supplies to text (joke) steps; fill() turns any other
- * name into empty text. Image (describe) steps get no values at all.
+ * The names the chain runner (Caption Arena's /api/chain-runs) fills in for
+ * every step, image or text, plus {{stepN}}. Any other name becomes empty text.
  */
-export const KNOWN_PLACEHOLDERS: readonly string[] = ["count", "style", "description"];
+export const KNOWN_PLACEHOLDERS: readonly string[] = [
+  "input",
+  "previous",
+  "description",
+  "count",
+  "style",
+  "terms",
+  "examples",
+];
 
-export function isKnownPlaceholder(name: string, inputType: string = "text"): boolean {
-  return inputType !== "image" && KNOWN_PLACEHOLDERS.includes(name);
+/** Names that carry an earlier step's output (a text step using none of them gets "Input:" appended). */
+const OUTPUT_PLACEHOLDER = /^(input|previous|description|step\d+)$/;
+
+/**
+ * Whether the runner gives `name` a value. `position` is the step's 1-based
+ * place in the chain: {{stepN}} only has a value in a later step (N < position).
+ * `inputType` is still accepted for older callers; every step type gets values now.
+ */
+export function isKnownPlaceholder(name: string, inputType?: string, position?: number): boolean {
+  const step = STEP_PLACEHOLDER.exec(name);
+  if (step) return position === undefined || Number(step[1]) < position;
+  return KNOWN_PLACEHOLDERS.includes(name);
 }
 
 /** Splits prompt text into plain and placeholder parts (for highlighting). */
 export function promptParts(
   text: string,
-  inputType: string = "text",
+  inputType?: string,
+  position?: number,
 ): { text: string; placeholder: boolean; known: boolean }[] {
   return text
     .split(PLACEHOLDER)
     .filter((part) => part !== "")
     .map((part) => {
       const name = PLACEHOLDER_NAME.exec(part)?.[1];
-      return { text: part, placeholder: name !== undefined, known: name !== undefined && isKnownPlaceholder(name, inputType) };
+      return {
+        text: part,
+        placeholder: name !== undefined,
+        known: name !== undefined && isKnownPlaceholder(name, inputType, position),
+      };
     });
 }
+
+/**
+ * Whether a prompt pulls in an earlier step's output ({{input}}, {{previous}},
+ * {{stepN}} or {{description}}). A text step that doesn't gets
+ * "\n\nInput:\n<previous output>" appended to its user prompt by the runner.
+ */
+export function usesEarlierOutput(...texts: string[]): boolean {
+  return placeholdersIn(...texts).some((name) => OUTPUT_PLACEHOLDER.test(name));
+}
+
+/**
+ * Placeholder help for the step editor. Mirrors the chain runner contract
+ * (C2) exactly; keep the two in sync.
+ */
+export const PLACEHOLDER_HELP: readonly { names: string; meaning: string }[] = [
+  { names: "{{input}} {{previous}}", meaning: "The previous step's output (empty for step 1)." },
+  { names: "{{step1}} {{step2}} …", meaning: "The output of that earlier step." },
+  { names: "{{description}}", meaning: "The output of the first image step." },
+  { names: "{{count}}", meaning: "How many captions to write (1 to 10)." },
+  { names: "{{style}}", meaning: "This chain's humor mix for {{count}} jokes (empty if it has no weighted mix)." },
+  { names: "{{terms}}", meaning: "Up to 12 active terms, as a bullet list." },
+  { names: "{{examples}}", meaning: "Up to 4 newest active examples for this chain or unassigned." },
+];
+
+export const PLACEHOLDER_NOTES: readonly string[] = [
+  "Unknown names become empty text.",
+  "Image steps also get the photo. JSON output asks the model for JSON.",
+  "A text step that uses none of input, previous, stepN or description gets the previous output added as “Input:”.",
+  "Captions come from the last step: a JSON list of strings (or an object holding one), or one per line.",
+];
 
 /** Unique placeholder names used in the given prompts, in order of appearance. */
 export function placeholdersIn(...texts: string[]): string[] {
