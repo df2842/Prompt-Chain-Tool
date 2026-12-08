@@ -17,10 +17,10 @@ export default function MediaCard({ item, now }: { item: MediaItem; now: number 
   const extra = output.captions.length - SHOWN_CAPTIONS;
   return (
     <li className="card relative flex min-w-0 flex-col overflow-hidden transition focus-within:ring-2 focus-within:ring-primary hover:ring-2 hover:ring-primary/60">
-      <div className="aspect-[4/3] w-full bg-border">
+      <div className="relative aspect-[4/3] w-full shrink-0 overflow-hidden bg-border">
         {item.imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={item.imageUrl} alt="Photo this run used" loading="lazy" className="h-full w-full object-cover" />
+          <img src={item.imageUrl} alt="Photo this run used" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
         ) : (
           <span className="grid h-full w-full place-items-center text-4xl" title="No photo (deleted?)">
             🖼️
