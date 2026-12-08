@@ -1,5 +1,6 @@
 import type { Supabase } from "@/lib/admin";
 import type { PromptChain, PromptChainStep } from "@/lib/domain";
+import { trustedImageUrl } from "@/lib/format";
 import { CAPTION_ARENA_CHAIN_SLUG } from "@/lib/links";
 import { isMissingSchema } from "@/lib/setup";
 
@@ -248,7 +249,36 @@ async function chainRuns(supabase: Supabase, chainId: number): Promise<ChainRuns
   };
 }
 
-export type ChainSummary = PromptChain & ChainRuns & { steps: number };
+/** Newest photos a chain ran on (for the list's thumbnails). */
+export type ChainThumb = { requestId: string; url: string };
+
+export const LIST_THUMBS = 4;
+
+/** The newest distinct photos a chain generated captions for. Decoration only, so errors become []. */
+async function chainThumbs(supabase: Supabase, chainId: number): Promise<ChainThumb[]> {
+  type Row = { id: string; image_id: string | null; images: { public_url: string } | { public_url: string }[] | null };
+  const { data, error } = await supabase
+    .from("generation_requests")
+    .select("id, image_id, images(public_url)")
+    .eq("chain_id", chainId)
+    .not("image_id", "is", null)
+    .order("started_at", { ascending: false })
+    .limit(24);
+  if (error || !data) return [];
+  const seen = new Set<string>();
+  const out: ChainThumb[] = [];
+  for (const row of data as unknown as Row[]) {
+    const img = Array.isArray(row.images) ? row.images[0] : row.images;
+    const url = img ? trustedImageUrl(img.public_url) : "";
+    if (!url || !row.image_id || seen.has(row.image_id)) continue;
+    seen.add(row.image_id);
+    out.push({ requestId: row.id, url });
+    if (out.length === LIST_THUMBS) break;
+  }
+  return out;
+}
+
+export type ChainSummary = PromptChain & ChainRuns & { steps: number; thumbs: ChainThumb[] };
 
 /** Every chain (active first, then by name) with its step count and run stats. */
 export async function loadChainList(supabase: Supabase): Promise<ChainSummary[]> {
@@ -261,10 +291,14 @@ export async function loadChainList(supabase: Supabase): Promise<ChainSummary[]>
     .order("id");
   check(error);
   const chains = (data ?? []) as Row[];
-  const runs = await Promise.all(chains.map((c) => chainRuns(supabase, c.id)));
+  const [runs, thumbs] = await Promise.all([
+    Promise.all(chains.map((c) => chainRuns(supabase, c.id))),
+    Promise.all(chains.map((c) => chainThumbs(supabase, c.id))),
+  ]);
   return chains.map(({ prompt_chain_steps, ...chain }, i) => ({
     ...chain,
     ...runs[i],
+    thumbs: thumbs[i],
     steps: prompt_chain_steps?.length ?? 0,
   }));
 }
